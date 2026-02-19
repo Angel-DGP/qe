@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Cuestionario</title>
+
+<style>
+body{
+    margin:0;
+    font-family:Arial, sans-serif;
+    background:#f4f6f9;
+}
+
+.wrapper{
+    display:flex;
+    height:100vh;
+}
+
+/* PANEL IZQUIERDO */
+.main{
+    flex:4;
+    padding:40px;
+    background:white;
+    overflow-y:auto;
+}
+
+.question{
+    font-size:18px;
+    margin-bottom:15px;
+}
+
+.options label{
+    display:block;
+    padding:8px;
+    margin:6px 0;
+    border-radius:6px;
+    cursor:pointer;
+    border:1px solid #ddd;
+}
+
+.options input{
+    margin-right:8px;
+}
+
+.navigation{
+    margin-top:25px;
+    display:flex;
+    justify-content:space-between;
+}
+
+.nav-btn{
+    padding:8px 16px;
+    border:none;
+    border-radius:5px;
+    cursor:pointer;
+    background:#6c757d;
+    color:white;
+}
+
+.nav-btn.next{
+    background:#0073e6;
+}
+
+.explanation{
+    margin-top:20px;
+    padding:15px;
+    border-radius:6px;
+    background:#eef3ff;
+    display:none;
+}
+
+/* PANEL DERECHO MÁS PEQUEÑO */
+.sidebar{
+    flex:0.9;
+    background:#e9ecef;
+    padding:15px;
+    border-left:1px solid #ccc;
+    overflow-y:auto;
+}
+
+.grid{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:5px;
+}
+
+.q-btn{
+    padding:6px;
+    text-align:center;
+    border-radius:4px;
+    cursor:pointer;
+    font-size:13px;
+    border:1px solid #bbb;
+    background:#d1d1d1;
+}
+
+.q-btn.current{
+    background:#ffc107 !important;
+    color:black;
+    font-weight:bold;
+}
+
+.answered{ background:#5a9bd4; color:white; }
+
+.correct{ background:#28a745 !important; color:white; }
+
+.incorrect{ background:#dc3545 !important; color:white; }
+
+.finish{
+    margin-top:15px;
+    padding:8px;
+    border:none;
+    border-radius:5px;
+    cursor:pointer;
+    background:#0073e6;
+    color:white;
+    width:100%;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="wrapper">
+
+<div class="main">
+
+<div id="readingText" style="display:none; margin-bottom:20px; padding:15px; background:#f0f4fa; border-radius:6px;">
+<strong>Reading:</strong><br><br>
+Many people believe that learning English is important in today’s globalized world...
+</div>
+
+<div id="questionContainer"></div>
+
+<div class="navigation">
+<button class="nav-btn" onclick="prevQuestion()">Anterior</button>
+<button class="nav-btn next" onclick="nextQuestion()">Siguiente</button>
+</div>
+
+<div class="explanation" id="explanationBox"></div>
+
+</div>
+
+<div class="sidebar">
+<div class="grid" id="questionGrid"></div>
+<button class="finish" onclick="finishExam()">Terminar intento</button>
+</div>
+
+</div>
+
+<script>
+
+let questions = [];
+let currentQuestion = 0;
+let userAnswers = [];
+let finished = false;
+
+fetch("questions.json")
+.then(res=>res.json())
+.then(data=>{
+    questions = data;
+
+    // Insertar pregunta 20 vacía
+    questions.splice(19,0,{
+        q:"",
+        options:["","","",""],
+        answer:-1,
+        exp:""
+    });
+
+    userAnswers = new Array(questions.length);
+    createGrid();
+    loadQuestion(0);
+});
+
+function createGrid(){
+    const grid = document.getElementById("questionGrid");
+    grid.innerHTML="";
+
+    questions.forEach((q,i)=>{
+        const btn = document.createElement("div");
+        btn.classList.add("q-btn");
+        btn.innerText = i+1;
+        btn.onclick=()=>loadQuestion(i);
+        btn.id="btn"+i;
+        grid.appendChild(btn);
+    });
+}
+
+function loadQuestion(index){
+    currentQuestion=index;
+    const q = questions[index];
+    const container = document.getElementById("questionContainer");
+    const explanationBox = document.getElementById("explanationBox");
+
+    // Reading 71-80
+    if(index>=70 && index<=79){
+        document.getElementById("readingText").style.display="block";
+    } else {
+        document.getElementById("readingText").style.display="none";
+    }
+
+    if(index===19){
+        container.innerHTML=`<div class="question"><strong>Pregunta ${index+1}</strong></div>`;
+        explanationBox.style.display="none";
+        updateGrid();
+        return;
+    }
+
+    container.innerHTML=`
+        <div class="question"><strong>Pregunta ${index+1}:</strong><br>${q.q}</div>
+        <div class="options">
+            ${q.options.map((opt,i)=>`
+                <label>
+                <input type="radio" name="option" value="${i}"
+                ${userAnswers[index]==i?"checked":""}
+                ${finished?"disabled":""}>
+                ${opt}
+                </label>
+            `).join("")}
+        </div>
+    `;
+
+    if(finished){
+        showExplanation();
+    } else {
+        explanationBox.style.display="none";
+    }
+
+    updateGrid();
+}
+
+document.addEventListener("change", function(e){
+    if(e.target.name==="option" && !finished){
+        userAnswers[currentQuestion]=parseInt(e.target.value);
+        updateGrid();
+    }
+});
+
+function updateGrid(){
+    questions.forEach((q,i)=>{
+        const btn=document.getElementById("btn"+i);
+        btn.className="q-btn";
+
+        if(i===currentQuestion) btn.classList.add("current");
+
+        if(userAnswers[i]!=null) btn.classList.add("answered");
+
+        if(finished && i!==19){
+            if(userAnswers[i]===q.answer){
+                btn.classList.add("correct");
+            } else {
+                btn.classList.add("incorrect");
+            }
+        }
+    });
+}
+
+function prevQuestion(){
+    if(currentQuestion>0){
+        loadQuestion(currentQuestion-1);
+    }
+}
+
+function nextQuestion(){
+    if(currentQuestion<questions.length-1){
+        loadQuestion(currentQuestion+1);
+    }
+}
+
+function finishExam(){
+    finished=true;
+    updateGrid();
+    loadQuestion(currentQuestion);
+}
+
+function showExplanation(){
+    if(currentQuestion===19) return;
+
+    const q=questions[currentQuestion];
+    const box=document.getElementById("explanationBox");
+
+    box.style.display="block";
+    box.innerHTML=`
+        <strong>Respuesta correcta:</strong> ${q.options[q.answer]}<br><br>
+        <strong>Explicación:</strong> ${q.exp}
+    `;
+}
+
+</script>
+
+</body>
+</html>
